@@ -1,0 +1,20 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/dockerfile
+    container_name: miniboone-backend
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/dockerfile
+    container_name: miniboone-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - backend

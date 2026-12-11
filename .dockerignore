@@ -1,0 +1,35 @@
+# Virtual environments & Python caches
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Frontend dependencies & build artifacts (installed/built inside Docker)
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+
+# Version control, CI/CD, & deployment configs
+.git/
+.github/
+.gitignore
+.dockerignore
+dockerfile
+Dockerfile
+render.yaml
+
+# Research notebooks, documentation, & non-runtime files
+notebooks/
+docs/
+README.md
+Description.txt
+
+# Raw datasets (keep commented out ONLY if your container loads files from data/ at runtime)
+data/MiniBooNE_PID.csv
+
+# Secrets & environment files
+.env
+.env.*
+*.pem
+*.key
