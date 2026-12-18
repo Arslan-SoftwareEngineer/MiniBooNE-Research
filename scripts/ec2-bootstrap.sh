@@ -2,7 +2,7 @@
 # Bootstrap an Ubuntu 22.04/24.04 EC2 instance: Docker + Compose plugin, swap, clone, start the stack.
 # Use as EC2 "user data" or run once with sudo:  sudo REPO_URL=https://github.com/<you>/<repo>.git bash ec2-bootstrap.sh
 set -euo pipefail
-REPO_URL="${REPO_URL:?set REPO_URL to your repository's https clone URL}"
+REPO_URL="${REPO_URL:?set REPO_URL to your https clone URL of the repository}"
 APP_DIR="${APP_DIR:-/opt/miniboone}"
 
 apt-get update -y
