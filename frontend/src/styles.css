@@ -115,3 +115,11 @@ svg .tick { font-size: 11px; fill: #566472; font-variant-numeric: tabular-nums; 
 svg .axis { font-size: 12px; fill: #14202b; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* account / catalogue (PHP-backed pages) */
+.badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.form { display: grid; gap: 12px; max-width: 360px; margin-top: 12px; }
+.form label { display: grid; gap: 4px; font-size: .9rem; color: var(--muted); }
+.form input { padding: 8px 10px; border: 1px solid #a8b5c0; border-radius: 6px; background: #fff; color: var(--ink); }
+.tbl tr.sel td { background: #eef5f6; }
+.actions .count { margin: 0 4px; }

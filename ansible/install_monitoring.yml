@@ -1,0 +1,80 @@
+---
+# Installs and verifies a standard monitoring/diagnostic toolset (htop + curl) in EVERY running
+# application container in one execution:
+#
+#     ansible-galaxy collection install -r requirements.yml     # once
+#     ansible-playbook install_monitoring.yml                   # (from the ansible/ directory)
+#
+# Idempotent: packages are checked first, so the second run reports changed=0.
+# Only the `raw` module is used on purpose: the slim images have no Python for Ansible modules.
+- name: Install and verify monitoring packages in all containers
+  hosts: containers
+  gather_facts: false
+  vars:
+    monitoring_packages:
+      - htop
+      - curl
+    verify_commands:
+      - htop --version
+      - curl --version
+
+  tasks:
+    - name: Detect the package manager in the container
+      ansible.builtin.raw: |
+        if command -v apt-get >/dev/null 2>&1; then echo apt
+        elif command -v apk >/dev/null 2>&1; then echo apk
+        else echo unknown; fi
+      register: pkg_mgr
+      changed_when: false
+
+    - name: Stop on an unsupported base image
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }}: neither apt nor apk found"
+      when: (pkg_mgr.stdout | trim) not in ['apt', 'apk']
+
+    - name: Install missing packages (Debian/Ubuntu based containers)
+      ansible.builtin.raw: |
+        set -e
+        missing=""
+        for p in {{ monitoring_packages | join(' ') }}; do
+          dpkg -s "$p" >/dev/null 2>&1 || missing="$missing $p"
+        done
+        if [ -n "$missing" ]; then
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends $missing
+          echo "INSTALLED:$missing"
+        else
+          echo "ALREADY_PRESENT"
+        fi
+      register: apt_install
+      changed_when: "'INSTALLED:' in apt_install.stdout"
+      when: (pkg_mgr.stdout | trim) == 'apt'
+
+    - name: Install missing packages (Alpine based containers)
+      ansible.builtin.raw: |
+        set -e
+        missing=""
+        for p in {{ monitoring_packages | join(' ') }}; do
+          apk info -e "$p" >/dev/null 2>&1 || missing="$missing $p"
+        done
+        if [ -n "$missing" ]; then
+          apk add --no-cache $missing >/dev/null
+          echo "INSTALLED:$missing"
+        else
+          echo "ALREADY_PRESENT"
+        fi
+      register: apk_install
+      changed_when: "'INSTALLED:' in apk_install.stdout"
+      when: (pkg_mgr.stdout | trim) == 'apk'
+
+    - name: Verify that every tool runs
+      ansible.builtin.raw: "{{ item }} | head -n 1"
+      loop: "{{ verify_commands }}"
+      register: verification
+      changed_when: false
+      failed_when: verification.rc != 0
+
+    - name: Report versions
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: {{ verification.results | map(attribute='stdout') | map('trim') | list }}"

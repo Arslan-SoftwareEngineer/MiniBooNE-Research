@@ -1,29 +1,51 @@
-# Python and local environments
+# Python
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+artifacts/
+
+# Secrets / local configuration (the template .env.example IS committed)
 .env
 .env.*
 !.env.example
+*.pem
+*.key
 
-# Angular dependencies and build outputs
+# PHP
+backend-php/vendor/
+backend-php/var/*.sqlite
+backend-php/.phpunit.cache/
+backend-php/.phpstan.cache/
+
+# Angular
 frontend/node_modules/
 frontend/dist/
 frontend/.angular/
+frontend/coverage/
 
-# OS / editor
+# LaTeX build products (the compiled paper PDFs ARE committed)
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.bbl
+paper/*.blg
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex.gz
+
+# Dataset: dataset/MiniBooNE_PID.csv (about 59 MB, below GitHub's 100 MB limit) IS committed.
+# Only the raw UCI text file and the OpenML cache stay out.
+dataset/openml_cache/
+dataset/MiniBooNE_PID.txt
+
+# OS / editor / logs
 .DS_Store
 Thumbs.db
-
-# Large raw data (only the small sample CSV is committed)
-data/openml_cache/
-data/MiniBooNE_PID.txt
-data/MiniBooNE_PID.*
-data/miniboone*.csv
-
-# Logs
+.idea/
+.vscode/
 *.log
 
-# NOTE: backend/models/model_bundle.joblib IS committed on purpose:
-# the hosted API (optional Render deploy) loads it at start-up.
+# NOTE: ml-service/models/model_bundle.joblib IS committed on purpose:
+# the Docker image and the optional Render deploy load it at start-up.

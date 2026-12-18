@@ -1,0 +1,16 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+tests/
+train.py
+smoke_test.py
+test_payload.json
+requirements-train.txt
+.env
+.env.*
+*.pem
+*.key
+Dockerfile
+.dockerignore

@@ -1,0 +1,124 @@
+%% Base paper: replication of the tabular baselines on MiniBooNE (before the robustness extension).
+%% Format: IEEEtran v1.8b, journal mode. Numbers come from ../docs/results.json via make_assets.py.
+\documentclass[journal]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{textcomp}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\input{generated/results_macros.tex}
+
+\hyphenation{Mini-BooNE neu-tri-no}
+
+\begin{document}
+
+\title{Reproducing Gradient-Boosted Trees and Neural Networks on the MiniBooNE Particle-Identification Benchmark: A Baseline Study}
+
+\author{Muhammad~Arslan~Jaffer%
+\thanks{M.~A.~Jaffer is with the Department of Creative Technologies, Air University, Islamabad, Pakistan (Registration ID 231991).}%
+\thanks{Code and data: \url{https://github.com/Arslan-SoftwareEngineer/MiniBooNE-Research}.}}
+
+\markboth{Base paper, Semester VII DevOps and Reproducible Research Capstone, Air University}%
+{Jaffer: Baseline study on MiniBooNE}
+
+\maketitle
+
+\begin{abstract}
+The MiniBooNE particle-identification dataset asks a classifier to separate electron-neutrino events (signal) from muon-neutrino events (background) using 50 reconstructed variables. It is a standard binary benchmark in recent tabular-learning studies, where reported test accuracies cluster around 94--95\%. This paper documents a from-scratch reproduction of that baseline: a gradient-boosted tree ensemble (XGBoost) and a multi-layer perceptron (MLP) are trained on \RowsN{} cleaned events with a stratified 80/20 split and evaluated on \TestN{} held-out events. XGBoost reaches \AccXgb\% accuracy (ROC AUC \AucXgb) and the MLP \AccMlp\% (AUC \AucMlp); the two differ by \MlpMinusXgb{} points, less than the $\pm$\CIHalf{} point 95\% interval of either estimate, so the study does not separate them. Both results sit inside the range published for this dataset. The reproduction also exposes what the benchmark protocol leaves unexamined: every model is scored only on inputs that look exactly like the training data. We list the resulting gaps, chiefly the absence of any test under missing or noisy inputs, which motivate the robustness study in the companion final paper.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Tabular learning, XGBoost, multi-layer perceptron, MiniBooNE, particle identification, reproducibility.
+\end{IEEEkeywords}
+
+\IEEEpeerreviewmaketitle
+
+\section{Introduction}
+\IEEEPARstart{T}{abular} data, rows of heterogeneous numeric measurements, remains the most common input to deployed machine-learning systems, and for it tree ensembles such as XGBoost~\cite{chen2016xgboost} are still the usual first choice. Several studies have asked whether neural networks have caught up~\cite{shwartz2021tabular,gorishniy2021revisiting,grinsztajn2022tree}, generally concluding that well-tuned boosted trees match or beat them at lower tuning cost.
+
+The MiniBooNE particle-identification set~\cite{roe_uci} is one of the benchmark problems used in this literature. It originates from the MiniBooNE neutrino-oscillation experiment at Fermilab, where boosted decision trees were shown early on to be an effective alternative to neural networks for separating signal from background events~\cite{roe2005bdt}. A recent distillation study~\cite{fakoor2020fastdad} reports test accuracies of roughly 94.4--94.9\% on this dataset for a range of student models and for an AutoGluon ensemble teacher, which we adopt as the \emph{reference paper} of this work.
+
+The goal of this base paper is deliberately narrow: to reproduce the baseline faithfully, to state exactly which protocol choices were made, and to identify what the baseline does \emph{not} establish. Section~\ref{sec:data} describes the data, Section~\ref{sec:method} the models and protocol, Section~\ref{sec:results} the outcome, and Section~\ref{sec:gaps} the gaps that the companion final paper addresses.
+
+\section{Related Work}
+\textbf{Particle identification.} Roe \emph{et al.} compared boosting algorithms with artificial neural networks for MiniBooNE event classification and found boosting to be competitive or better~\cite{roe2005bdt}. The released data file~\cite{roe_uci} contains 50 particle-ID variables per event.
+
+\textbf{Tabular benchmarks.} Shwartz-Ziv and Armon compared XGBoost with several recently proposed deep tabular models on eleven datasets and report that XGBoost generally outperformed them and needed much less hyper-parameter search, while an ensemble of deep models and XGBoost was best~\cite{shwartz2021tabular}. (MiniBooNE is not among their datasets.) Grinsztajn \emph{et al.} study why trees remain strong on medium-sized tabular data~\cite{grinsztajn2022tree}, and Gorishniy \emph{et al.} show that a carefully built ResNet-like baseline narrows the gap~\cite{gorishniy2021revisiting}.
+
+\textbf{Reference paper.} Fakoor \emph{et al.} distil large AutoGluon stack ensembles into single models (neural network, CatBoost, LightGBM, random forest) using augmented data~\cite{fakoor2020fastdad}. MiniBooNE is one of their 21 classification datasets (130{,}064 samples, 50 columns). Their supplementary results give test accuracies of about 94.4--94.9\% for the individual distilled models and about 94.9\% for the teacher ensemble. We use this range as the yardstick for our own accuracy; the methodological contrast is that we train \emph{plain, untuned} XGBoost and MLP models with a fixed, documented configuration and no ensembling or distillation.
+
+\section{Dataset}
+\label{sec:data}
+The source file contains 130{,}064 events with 50 real-valued particle-ID variables; 36{,}499 are electron-neutrino (signal) and 93{,}565 are muon-neutrino (background) events, so a constant ``background'' predictor already scores 71.9\%. The file is ordered, signal events first, which makes a stratified random split necessary.
+
+The public variables are anonymised; we name them \texttt{ParticleID\_0}\,\ldots\,\texttt{ParticleID\_49}. A small number of events contain the sentinel value $-999$, which the file uses as a missing-value code; we remove every event containing it, leaving \RowsN{} events. The resulting table has no missing values and no constant columns. Feature scales differ by several orders of magnitude (some columns lie in $[0,17]$, others reach the thousands), which matters for the MLP but not for trees.
+
+We split the cleaned events once, stratified by class, with a fixed seed (\texttt{random\_state}\,=\,42): \TrainN{} events for training and \TestN{} for testing (80/20). No validation split is carved out for tuning because no tuning is performed (Section~\ref{sec:method}).
+
+\section{Methodology}
+\label{sec:method}
+\subsection{Models}
+\textbf{XGBoost}~\cite{chen2016xgboost} (version 3.4.1) with 400 trees, maximum depth 6, learning rate 0.1, row and column subsampling of 0.9, the histogram tree method, and log-loss as evaluation metric. Feature importance is the mean split gain.
+
+\textbf{MLP} (scikit-learn~\cite{pedregosa2011scikit} 1.9.1): a \texttt{StandardScaler} fitted on the training split followed by two hidden layers of 128 and 64 ReLU units, the Adam optimiser, a maximum of 100 epochs, and early stopping on a 10\% internal validation split (library defaults otherwise).
+
+Neither model's hyper-parameters were tuned on the test set, and none were tuned at all: the values above were fixed in advance. This is a deliberate simplification relative to the reference paper, whose teacher ensembles were fitted for up to several hours; it favours transparency over the last fraction of a point.
+
+\subsection{Evaluation}
+We report test accuracy at the 0.5 probability threshold and the area under the ROC curve (AUC). Because the test set is finite, we attach a normal-approximation 95\% interval $\pm 1.96\sqrt{\hat p(1-\hat p)/n}$ with $n=\TestN$ to each accuracy. Each model was trained once (one seed, one split); run-to-run variance across seeds is therefore \emph{not} measured, and we do not claim to resolve differences smaller than the interval.
+
+\subsection{Reproducibility measures}
+All code is in a public repository; dependency versions are pinned; every random choice uses a stored seed; the trained model bundle and the exact results file are committed. A single command (\texttt{python ml-service/train.py}) retrains the models and rewrites the results file from which every number in this paper is generated.
+
+\section{Results}
+\label{sec:results}
+Table~\ref{tab:rep} shows the outcome. XGBoost reaches \AccXgb\% accuracy and an AUC of \AucXgb; the MLP reaches \AccMlp\% and \AucMlp. The MLP is ahead in accuracy by \MlpMinusXgb{} points while XGBoost is ahead in AUC by 0.0004, and both differences are far smaller than the $\pm$\CIHalf{}-point sampling interval, so the honest reading is that the two models are \emph{indistinguishable} on this test set. A paired test on the per-event predictions (for example McNemar's test) would be the proper tool to decide, and we have not run it.
+
+\begin{table}[!t]
+\centering
+\caption{Baseline results on the held-out test set (\TestN{} events). The third row is the dropout-trained variant introduced in the companion paper and is shown for completeness.}
+\label{tab:rep}
+\input{generated/tab_replication.tex}
+\end{table}
+
+\textbf{Comparison with the literature.} Both baselines fall inside the 94.4--94.9\% range reported for this dataset in~\cite{fakoor2020fastdad}, even though they use no tuning, no stacking and no distillation. This supports two conclusions: the data pipeline of this study (cleaning, split, scaling) is sound, and on MiniBooNE the gap between a plain model and a heavily engineered ensemble is only a few tenths of a point. A caution on comparability: the reference paper uses the dataset's provided train/test split and a different validation protocol, whereas we draw our own stratified split, so the comparison is of magnitude, not of exact rank.
+
+\textbf{Importance structure.} The baseline XGBoost concentrates its gain on a few variables. The five most important are \TopFeatures, and the five least important are \BottomFeatures. This asymmetry, which the final paper exploits, is already visible in the baseline study and is not discussed in the reference paper.
+
+\section{Gaps Identified in the Baseline}
+\label{sec:gaps}
+Reproducing the baseline makes its blind spots concrete.
+
+\begin{enumerate}
+\item \textbf{Closed-world evaluation.} Test events are drawn from the same distribution and have exactly the same 50 inputs as training events. Nothing is known about accuracy when some variables are missing or corrupted, a normal condition in deployed systems whose inputs come from sensors or upstream software.
+\item \textbf{Accuracy only.} A single threshold metric hides whether degradation is graceful or abrupt, and a single clean test accuracy cannot reveal that two equally accurate models (here XGBoost and the MLP) may behave very differently when inputs shift.
+\item \textbf{No sensitivity analysis.} Although feature importance is available, no study of the benchmark asks whether importance predicts vulnerability to corrupted inputs.
+\item \textbf{No mitigation.} Neither the reference paper nor this baseline trains for degraded inputs. Whether a cheap augmentation closes the gap, and at what cost in clean accuracy, is untested.
+\item \textbf{Single run.} One seed and one split cannot give variance estimates.
+\end{enumerate}
+
+Gaps 1--4 are addressed in the final paper by (i) a sensor-dropout experiment, (ii) targeted Gaussian-noise experiments on the most and least important features, and (iii) a dropout-augmented training scheme with a clean-accuracy cost check. Gap 5 remains a limitation.
+
+\section{Conclusion}
+A plain XGBoost and a plain MLP reproduce the published 94--95\% accuracy band on MiniBooNE (\AccXgb\% and \AccMlp\%), with differences between them inside sampling error. The baseline is trustworthy as a starting point but silent on robustness; the final paper builds on it.
+
+\section*{Acknowledgment}
+The author thanks the course lecturer for the capstone brief and feedback.
+
+\begin{thebibliography}{10}
+\bibitem{chen2016xgboost} T.~Chen and C.~Guestrin, ``{XGBoost}: A scalable tree boosting system,'' in \emph{Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining}, 2016, pp. 785--794.
+\bibitem{shwartz2021tabular} R.~Shwartz-Ziv and A.~Armon, ``Tabular data: Deep learning is not all you need,'' arXiv:2106.03253, 2021.
+\bibitem{gorishniy2021revisiting} Y.~Gorishniy, I.~Rubachev, V.~Khrulkov, and A.~Babenko, ``Revisiting deep learning models for tabular data,'' in \emph{Adv. Neural Inf. Process. Syst.}, vol.~34, 2021.
+\bibitem{grinsztajn2022tree} L.~Grinsztajn, E.~Oyallon, and G.~Varoquaux, ``Why do tree-based models still outperform deep learning on typical tabular data?'' in \emph{Adv. Neural Inf. Process. Syst. Datasets and Benchmarks Track}, 2022.
+\bibitem{roe_uci} B.~P.~Roe, ``{MiniBooNE} particle identification,'' UCI Machine Learning Repository, 2005. [Online]. Available: \url{https://doi.org/10.24432/C5QC87}
+\bibitem{roe2005bdt} B.~P.~Roe, H.-J.~Yang, J.~Zhu, Y.~Liu, I.~Stancu, and G.~McGregor, ``Boosted decision trees as an alternative to artificial neural networks for particle identification,'' \emph{Nucl. Instrum. Methods Phys. Res. A}, vol.~543, no.~2--3, pp. 577--584, 2005.
+\bibitem{fakoor2020fastdad} R.~Fakoor, J.~Mueller, N.~Erickson, P.~Chaudhari, and A.~J.~Smola, ``Fast, accurate, and simple models for tabular data via augmented distillation,'' in \emph{Adv. Neural Inf. Process. Syst.}, vol.~33, 2020.
+\bibitem{pedregosa2011scikit} F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in {Python},'' \emph{J. Mach. Learn. Res.}, vol.~12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}

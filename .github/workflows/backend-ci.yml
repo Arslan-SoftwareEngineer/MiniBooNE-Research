@@ -1,0 +1,71 @@
+name: Backend CI (PHP)
+
+# Pipeline 1 - runs ONLY when the PHP tier changes, so a PHP failure can never be reported
+# on (or mask) the frontend or ML pipelines.
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+    paths: ['backend-php/**', '.github/workflows/backend-ci.yml']
+  pull_request:
+    paths: ['backend-php/**', '.github/workflows/backend-ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: Composer, php -l, PHPStan, PHPUnit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-php
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, mbstring, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ hashFiles('backend-php/composer.json', 'backend-php/composer.lock') }}
+          restore-keys: composer-
+
+      - name: Install dependencies (composer install)
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Validate composer.json
+        run: composer validate --no-check-lock
+
+      - name: Syntax check (php -l)
+        run: composer lint
+
+      - name: Static analysis (PHPStan)
+        run: composer stan
+
+      - name: Unit + feature tests (PHPUnit)
+        run: composer test -- --testdox
+
+      - name: Build artifact (production dependencies only)
+        run: |
+          composer install --no-dev --no-interaction --no-progress --optimize-autoloader
+          mkdir -p ../dist
+          tar -czf ../dist/backend-php-${GITHUB_SHA::7}.tar.gz composer.json src public data vendor
+
+      - name: Archive build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-php-build
+          path: dist/*.tar.gz
+          if-no-files-found: error

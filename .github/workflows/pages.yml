@@ -1,9 +1,9 @@
 name: Deploy Angular to GitHub Pages
 
-# Continuous deployment: runs only after "Full-stack CI" has PASSED on main.
+# Continuous deployment: runs only after "Frontend CI (Angular)" has PASSED on main.
 on:
   workflow_run:
-    workflows: ["Full-stack CI"]
+    workflows: ["Frontend CI (Angular)"]
     types: [completed]
     branches: [main]
   workflow_dispatch:

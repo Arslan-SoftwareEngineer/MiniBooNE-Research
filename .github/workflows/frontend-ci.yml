@@ -1,0 +1,55 @@
+name: Frontend CI (Angular)
+
+# Pipeline 2 - runs ONLY when the Angular app changes.
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+    paths: ['frontend/**', '.github/workflows/frontend-ci.yml']
+  pull_request:
+    paths: ['frontend/**', '.github/workflows/frontend-ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  angular:
+    name: npm ci, ESLint, tsc, unit tests, production build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies (npm ci)
+        run: npm ci --no-audit --no-fund
+
+      - name: ESLint (typescript-eslint + angular-eslint)
+        run: npm run lint
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+      - name: Unit tests (Vitest via ng test)
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Archive build
+        uses: actions/upload-artifact@v4
+        with:
+          name: angular-build
+          path: frontend/dist/frontend/browser
+          if-no-files-found: error

@@ -1,0 +1,52 @@
+name: ML Service CI (Python)
+
+# Extra isolated pipeline for the research model service (Flask + XGBoost + robustness code).
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+    paths: ['ml-service/**', '.github/workflows/ml-ci.yml']
+  pull_request:
+    paths: ['ml-service/**', '.github/workflows/ml-ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ml-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: pytest, training smoke test, committed bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ml-service/requirements-train.txt
+      - run: python -m pip install -r ml-service/requirements-train.txt
+
+      # API, corruption functions and the train.py output-schema contract (synthetic data, no download).
+      - run: python -m pytest -q ml-service/tests
+
+      # The whole training/experiment pipeline end-to-end on synthetic data, written to a scratch dir.
+      - run: python ml-service/train.py --source synthetic --quick --artifacts-dir "$RUNNER_TEMP/artifacts"
+      - run: test -s "$RUNNER_TEMP/artifacts/models/model_bundle.joblib" && test -s "$RUNNER_TEMP/artifacts/public/results.json"
+
+      - name: Committed model bundle must load and answer
+        run: |
+          python - <<'PY'
+          import json, sys
+          sys.path.insert(0, "ml-service")
+          from app import create_app
+          c = create_app().test_client()
+          payload = json.load(open("ml-service/test_payload.json"))
+          h = c.get("/health").get_json()
+          r = c.post("/compare", json={"features": payload, "offline": list(payload)[:10]})
+          assert h["model_loaded"], h
+          assert r.status_code == 200, r.get_json()
+          print("committed bundle OK:", h["model_id"], "synthetic =", h["synthetic"])
+          PY
