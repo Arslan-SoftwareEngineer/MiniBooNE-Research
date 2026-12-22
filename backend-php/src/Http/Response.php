@@ -45,7 +45,6 @@ final class Response
     {
         $data = json_decode($this->body, true, 64, JSON_THROW_ON_ERROR);
 
-        /** @var array<string,mixed> $data */
         return is_array($data) ? $data : [];
     }
 
